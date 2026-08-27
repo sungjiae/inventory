@@ -30,6 +30,11 @@ function formatTime(timestamp) {
 
 const today = todayStr()
 
+// 마지막으로 입력한 작성자 이름을 기억해뒀다가 다음 등록 때 자동으로 채워준다.
+// 로그인 기능은 없지만, 매번 이름을 새로 입력하지 않아도 되게 하기 위한 간단한 편의 기능.
+const LAST_AUTHOR_STORAGE_KEY = 'pantry_last_author_name'
+const lastAuthorName = ref(localStorage.getItem(LAST_AUTHOR_STORAGE_KEY) ?? '')
+
 // ------------------------------------------------------------
 // 데이터 로딩 (src/api/pantryApi.js 를 통해서만 Supabase에 접근한다)
 // localStorage 버전과 달리 각 등록/수정/삭제 동작이 곧바로 DB에 반영되는
@@ -141,6 +146,7 @@ const form = reactive({
   subCategoryId: '',
   qty: '',
   memo: '',
+  authorName: '',
 })
 
 // 선택된 대분류에 속한 소분류 목록
@@ -162,6 +168,7 @@ function resetForm() {
   form.subCategoryId = ''
   form.qty = ''
   form.memo = ''
+  form.authorName = lastAuthorName.value
 }
 
 function openRegisterPage() {
@@ -184,8 +191,8 @@ const todayRegisteredLogs = computed(() =>
  * "추가" 버튼 클릭 핸들러 - 누를 때마다 한 건씩 DB에 저장하고 폼을 이어서 채울 수 있게 한다.
  */
 async function addInventoryEntry() {
-  if (!form.categoryId || !form.subCategoryId || !form.qty.trim()) {
-    alert('대분류, 소분류, 수량을 모두 입력해주세요.')
+  if (!form.categoryId || !form.subCategoryId || !form.qty.trim() || !form.authorName.trim()) {
+    alert('작성자, 대분류, 소분류, 수량을 모두 입력해주세요.')
     return
   }
   const selectedCategoryOfForm = categories.find((c) => c.id === Number(form.categoryId))
@@ -193,6 +200,8 @@ async function addInventoryEntry() {
     (s) => s.id === Number(form.subCategoryId)
   )
   if (!selectedCategoryOfForm || !selectedSubCategory) return
+
+  const authorName = form.authorName.trim()
 
   try {
     const newLog = await addLogRemote({
@@ -202,11 +211,15 @@ async function addInventoryEntry() {
       itemName: selectedSubCategory.name,
       qty: form.qty.trim(),
       memo: form.memo,
+      authorName,
       date: today,
     })
     inventoryLogs.unshift(newLog)
 
-    // 수량/메모만 비우고 대분류·소분류는 유지 -> 같은 분류를 이어서 빠르게 등록 가능
+    // 다음 등록을 위해 이름은 기억해두고, 수량/메모만 비운다
+    // (대분류·소분류도 유지 -> 같은 분류를 이어서 빠르게 등록 가능)
+    lastAuthorName.value = authorName
+    localStorage.setItem(LAST_AUTHOR_STORAGE_KEY, authorName)
     form.qty = ''
     form.memo = ''
   } catch (e) {
@@ -371,7 +384,7 @@ async function removeSubCategory(id) {
 
     <template v-else>
       <!-- ============ 재고 등록 페이지 (전체 화면, 여러 건 연속 등록) ============ -->
-      <main v-if="activeView === 'register'" class="flex-1 pb-8">
+      <main v-if="activeView === 'register'" class="flex-1">
         <div class="flex items-center gap-2 border-b border-gray-100 bg-white px-5 py-4">
           <button type="button" class="text-xl text-gray-400" @click="closeRegisterPage">
             ←
@@ -379,11 +392,22 @@ async function removeSubCategory(id) {
           <h2 class="text-base font-bold text-gray-900">재고 등록</h2>
         </div>
 
-        <div class="px-5 py-4">
+        <div class="px-5 py-4 pb-28">
           <form
             class="space-y-4 rounded-xl bg-white p-4 shadow-sm"
             @submit.prevent="addInventoryEntry"
           >
+            <!-- 작성자 (여러 건 등록하는 동안 값이 유지됨) -->
+            <div>
+              <label class="mb-1 block text-xs font-medium text-gray-500">작성자</label>
+              <input
+                v-model="form.authorName"
+                type="text"
+                placeholder="이름을 입력하세요"
+                class="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm focus:border-indigo-400 focus:outline-none"
+              />
+            </div>
+
             <!-- 대분류 선택 -->
             <div>
               <label class="mb-1 block text-xs font-medium text-gray-500">대분류 선택</label>
@@ -462,7 +486,10 @@ async function removeSubCategory(id) {
                     <span class="mx-1 text-gray-300">›</span>
                     <span class="font-medium text-gray-900">{{ log.itemName }}</span>
                   </p>
-                  <p class="mt-0.5 text-xs text-gray-400">{{ formatTime(log.createdAt) }}</p>
+                  <p class="mt-0.5 text-xs text-gray-400">
+                    {{ formatTime(log.createdAt) }}
+                    <span v-if="log.authorName">· {{ log.authorName }}</span>
+                  </p>
                 </div>
                 <div class="ml-3 flex shrink-0 items-center gap-2">
                   <span class="font-semibold text-gray-900">{{ log.qty }}</span>
@@ -523,7 +550,19 @@ async function removeSubCategory(id) {
             </p>
             <div class="mt-1.5 flex items-end justify-between">
               <p class="text-base font-semibold text-gray-900">{{ log.qty }}</p>
-              <p class="text-xs text-gray-400">{{ formatTime(log.createdAt) }}</p>
+              <div class="flex items-center gap-2">
+                <p class="text-xs text-gray-400">
+                  {{ formatTime(log.createdAt) }}
+                  <span v-if="log.authorName">· {{ log.authorName }}</span>
+                </p>
+                <button
+                  type="button"
+                  class="rounded-md px-2 py-1 text-xs text-rose-500 active:bg-rose-50"
+                  @click.stop="removeLog(log.id)"
+                >
+                  삭제
+                </button>
+              </div>
             </div>
           </li>
         </ul>
@@ -731,10 +770,14 @@ async function removeSubCategory(id) {
               </p>
             </div>
 
-            <div class="flex gap-6">
+            <div class="flex flex-wrap gap-x-6 gap-y-3">
               <div>
                 <p class="text-xs text-gray-400">수량</p>
                 <p class="mt-0.5 text-base font-semibold text-gray-900">{{ selectedLog.qty }}</p>
+              </div>
+              <div>
+                <p class="text-xs text-gray-400">작성자</p>
+                <p class="mt-0.5 text-sm text-gray-700">{{ selectedLog.authorName || '미상' }}</p>
               </div>
               <div>
                 <p class="text-xs text-gray-400">등록 일시</p>

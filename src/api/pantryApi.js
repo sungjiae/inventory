@@ -24,6 +24,7 @@ function mapLogRow(row) {
     itemName: row.item_name,
     qty: row.qty,
     memo: row.memo ?? '',
+    authorName: row.author_name ?? '',
     date: row.log_date,
     createdAt: new Date(row.created_at).getTime(),
   }
@@ -89,7 +90,16 @@ export async function fetchLogs() {
 }
 
 /** 재고 기록 추가 */
-export async function addLogRemote({ categoryId, categoryName, subCategoryId, itemName, qty, memo, date }) {
+export async function addLogRemote({
+  categoryId,
+  categoryName,
+  subCategoryId,
+  itemName,
+  qty,
+  memo,
+  authorName,
+  date,
+}) {
   const { data, error } = await supabase
     .from('inventory_logs')
     .insert({
@@ -99,6 +109,7 @@ export async function addLogRemote({ categoryId, categoryName, subCategoryId, it
       item_name: itemName,
       qty,
       memo,
+      author_name: authorName,
       log_date: date,
     })
     .select('*')

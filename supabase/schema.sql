@@ -31,6 +31,7 @@ create table if not exists inventory_logs (
   item_name text not null,
   qty text not null,
   memo text not null default '',
+  author_name text not null default '',
   log_date date not null,
   created_at timestamptz not null default now()
 );
