@@ -19,4 +19,11 @@ if (!isSupabaseConfigured) {
   )
 }
 
-export const supabase = createClient(supabaseUrl ?? '', supabaseAnonKey ?? '')
+// .env 가 없거나 값이 비어있으면 createClient() 가 여기서 바로 예외를 던져서
+// 화면 전체가 하얗게 죽어버린다 (App.vue 의 try/catch 까지 가지도 못함).
+// 대신 형식만 유효한 더미 값을 넣어 앱은 정상적으로 뜨게 하고,
+// 실제 요청이 실패할 때 App.vue 의 onMounted 에서 친절한 에러 메시지를 보여주게 한다.
+export const supabase = createClient(
+  isSupabaseConfigured ? supabaseUrl : 'https://placeholder.supabase.co',
+  isSupabaseConfigured ? supabaseAnonKey : 'placeholder-anon-key'
+)
